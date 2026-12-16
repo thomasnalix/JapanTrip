@@ -22,6 +22,7 @@ interface PlanningPanelProps {
   pickStepOnMap: boolean;
   onTogglePickStepOnMap: () => void;
   onSelectLayer: (layer: WeatherLayerType | null) => void;
+  onRetryClimate?: () => void;
   onOpenNewStep: () => void;
   onSelectStep: (step: TripStep) => void;
 }
@@ -35,6 +36,7 @@ export function PlanningPanel({
   pickStepOnMap,
   onTogglePickStepOnMap,
   onSelectLayer,
+  onRetryClimate,
   onOpenNewStep,
   onSelectStep,
 }: PlanningPanelProps) {
@@ -54,7 +56,7 @@ export function PlanningPanel({
           )}
         </div>
 
-        <div className="grid grid-cols-4 gap-1 sm:grid-cols-2 sm:gap-1.5">
+        <div className="grid grid-cols-3 gap-1 sm:grid-cols-2 sm:gap-1.5">
           {(Object.keys(WEATHER_LAYERS) as WeatherLayerType[]).map((key) => {
             const meta = WEATHER_LAYERS[key];
             const active = activeLayer === key;
@@ -101,16 +103,33 @@ export function PlanningPanel({
               ))}
             </div>
             {climateSnapshot && (
-              <div className="hidden text-[10px] text-zinc-400 sm:block">
-                {activeLayer === 'momiji'
-                  ? '221 sous-zones — Calendrier JMA + températures 10 ans'
-                  : climateSnapshot.source === 'forecast'
-                    ? '221 sous-zones — Prévisions Open-Meteo'
-                    : climateSnapshot.source === 'archive-10y'
-                      ? `221 sous-zones — Moyenne 10 ans Open-Meteo (${climateSnapshot.referenceYear - 9}–${climateSnapshot.referenceYear})`
-                      : climateSnapshot.source === 'archive'
-                        ? `221 sous-zones — Historique Open-Meteo (${climateSnapshot.referenceYear})`
-                        : '221 sous-zones — Données météo indisponibles'}
+              <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+                <span>
+                  {activeLayer === 'momiji'
+                    ? '221 sous-zones — Calendrier JMA + températures 10 ans'
+                    : activeLayer === 'sakura'
+                      ? '221 sous-zones — Floraison JMA + températures printemps'
+                      : activeLayer === 'tourism'
+                        ? '221 sous-zones — Saisonnalité, fêtes & pics floraison'
+                        : climateSnapshot.source === 'forecast'
+                          ? '221 sous-zones — Prévisions Open-Meteo'
+                          : climateSnapshot.source === 'archive-10y'
+                            ? `221 sous-zones — Moyenne 10 ans Open-Meteo (${climateSnapshot.referenceYear - 9}–${climateSnapshot.referenceYear})`
+                            : climateSnapshot.source === 'archive'
+                              ? `221 sous-zones — Historique Open-Meteo (${climateSnapshot.referenceYear})`
+                              : 'Open-Meteo indisponible (limite atteinte)'}
+                </span>
+                {climateSnapshot.source === 'normals' &&
+                  onRetryClimate &&
+                  !climateLoading && (
+                    <button
+                      type="button"
+                      onClick={onRetryClimate}
+                      className="shrink-0 font-medium text-[#C83228] underline"
+                    >
+                      Réessayer
+                    </button>
+                  )}
               </div>
             )}
           </div>

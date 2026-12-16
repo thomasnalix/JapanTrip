@@ -82,6 +82,7 @@ export default function HomePage() {
   );
   const [climateSeries, setClimateSeries] = useState<ClimateDaySnapshot[]>([]);
   const [climateLoading, setClimateLoading] = useState(false);
+  const [climateNonce, setClimateNonce] = useState(0);
   const lastFetchAtRef = useRef(0);
 
   useEffect(() => {
@@ -141,7 +142,7 @@ export default function HomePage() {
     if (!tripLoaded) return;
     const start = tripData.settings.startDate;
     const end = tripData.settings.endDate;
-    const cacheKey = `japantrip:climate:v6:${start}:${end}`;
+    const cacheKey = `japantrip:climate:v7:${start}:${end}`;
 
     const cachedRaw = localStorage.getItem(cacheKey);
     if (cachedRaw) {
@@ -188,7 +189,7 @@ export default function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [tripLoaded, tripData.settings.startDate, tripData.settings.endDate]);
+  }, [tripLoaded, tripData.settings.startDate, tripData.settings.endDate, climateNonce]);
 
   async function mutateTrip(mutation: TripMutation) {
     setSyncing(true);
@@ -702,6 +703,7 @@ export default function HomePage() {
           pickStepOnMap={pickOnMap}
           onTogglePickStepOnMap={() => setPickOnMap((p) => !p)}
           onSelectLayer={setActiveLayer}
+          onRetryClimate={() => setClimateNonce((n) => n + 1)}
           onOpenNewStep={() => {
             const author: Author = activeAuthor ?? 'Thomas';
             const now = new Date().toISOString();

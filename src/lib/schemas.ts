@@ -265,9 +265,11 @@ export type SearchPlaceResult = z.infer<typeof SearchPlaceResultSchema>;
 
 export const WeatherLayerTypeSchema = z.enum([
   'temperature',
+  'sakura',
   'momiji',
   'snow',
   'precipitation',
+  'tourism',
 ]);
 export type WeatherLayerType = z.infer<typeof WeatherLayerTypeSchema>;
 
@@ -284,6 +286,10 @@ export interface ClimateStationValue {
   snowfallCm: number;
   momijiScore: number; // 0-100
   momijiPhase: 'vert' | 'debut' | 'pic' | 'fin';
+  sakuraScore: number; // 0-100
+  sakuraPhase: 'bourgeons' | 'debut' | 'pic' | 'chute';
+  tourismScore: number; // 0-100
+  tourismLevel: 'calme' | 'modere' | 'fort' | 'pic';
 }
 
 export interface ClimateDaySnapshot {

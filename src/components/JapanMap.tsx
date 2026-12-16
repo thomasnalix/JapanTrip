@@ -693,7 +693,7 @@ export function JapanMap({
       const val = interpolateClimateAt(cLat, cLng, climateSnapshot.stations);
       const color = getLayerColor(activeLayer, val);
       const valueLabel = formatLayerPill(activeLayer, val);
-      const details = `${val.tempMeanC}°C • Pluie ${val.precipitationMm}mm • Neige ${val.snowfallCm}cm • Momiji ${val.momijiScore}%`;
+      const details = `${val.tempMeanC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • Tourisme ${val.tourismScore}%`;
 
       return {
         ...f,

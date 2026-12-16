@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const end = req.nextUrl.searchParams.get('end') ?? '2026-11-22';
 
   const days = getTripDays(start, end);
-  const cacheKey = `japantrip:climate:v6:${days[0]}:${days[days.length - 1]}`;
+  const cacheKey = `japantrip:climate:v7:${days[0]}:${days[days.length - 1]}`;
 
   const cached = await getRedisCache<ClimateDaySnapshot[]>(cacheKey);
   if (cached && cached[0]?.source !== 'normals') {
