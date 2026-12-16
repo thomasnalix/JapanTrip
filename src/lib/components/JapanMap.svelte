@@ -96,7 +96,7 @@
 	const ROUTES_HIT_LAYER_ID = 'trip-routes-hit-layer';
 
 	let containerEl: HTMLDivElement | undefined = $state();
-	let mapInstance: maplibregl.Map | null = null;
+	let mapInstance = $state<maplibregl.Map | null>(null);
 	let mapReady = $state(false);
 	let prefectures = $state<PrefectureCollection | null>(null);
 	let hoveredZone = $state<{
@@ -461,35 +461,48 @@
 
 	// Cursor for pickMode
 	$effect(() => {
-		if (!mapInstance || !mapReady) return;
-		mapInstance.getCanvas().style.cursor = pickMode ? 'crosshair' : '';
+		const map = mapInstance;
+		const ready = mapReady;
+		const picking = pickMode;
+		if (!ready || !map) return;
+		map.getCanvas().style.cursor = picking ? 'crosshair' : '';
 	});
 
 	// Fly to focusTarget
 	$effect(() => {
-		if (!mapInstance || !mapReady || !focusTarget) return;
-		mapInstance.flyTo({
-			center: [focusTarget.lng, focusTarget.lat],
-			zoom: focusTarget.zoom ?? Math.max(mapInstance.getZoom(), 12.5),
+		const map = mapInstance;
+		const ready = mapReady;
+		const target = focusTarget;
+		if (!ready || !map || !target) return;
+		map.flyTo({
+			center: [target.lng, target.lat],
+			zoom: target.zoom ?? Math.max(map.getZoom(), 12.5),
 			duration: 900
 		});
 	});
 
 	// Sync activity markers
 	$effect(() => {
+		const map = mapInstance;
+		const ready = mapReady;
+		const currentMode = mode;
+		const currentActivities = activities;
+		const currentSelectedId = selectedActivityId;
+		const currentDate = activeDate;
+
 		activityMarkers.forEach((m) => m.remove());
 		activityMarkers = [];
 
-		if (!mapInstance || !mapReady || mode !== 'activities') return;
+		if (!ready || !map || currentMode !== 'activities') return;
 
-		for (const act of activities) {
+		for (const act of currentActivities) {
 			const matchesTimeline = Boolean(
 				act.idealStartDate &&
 					act.idealEndDate &&
-					activeDate >= act.idealStartDate &&
-					activeDate <= act.idealEndDate
+					currentDate >= act.idealStartDate &&
+					currentDate <= act.idealEndDate
 			);
-			const isSelected = act.id === selectedActivityId;
+			const isSelected = act.id === currentSelectedId;
 			const el = createActivityMarkerElement(act, isSelected, matchesTimeline);
 			if (isSelected) {
 				el.title = `${act.name} — glisser pour déplacer`;
@@ -505,7 +518,7 @@
 				draggable: isSelected
 			})
 				.setLngLat([act.lng, act.lat])
-				.addTo(mapInstance);
+				.addTo(map);
 
 			if (isSelected) {
 				marker.on('dragend', () => {
@@ -524,27 +537,33 @@
 
 	// Sync Trip Planning routes
 	$effect(() => {
+		const map = mapInstance;
+		const ready = mapReady;
+		const currentMode = mode;
+		const currentSteps = steps;
+		const currentDate = activeDate;
+
 		stepMarkers.forEach((m) => m.remove());
 		stepMarkers = [];
 
-		if (!mapInstance || !mapReady) return;
-		const routeSource = mapInstance.getSource(ROUTES_SOURCE_ID) as
+		if (!ready || !map) return;
+		const routeSource = map.getSource(ROUTES_SOURCE_ID) as
 			| maplibregl.GeoJSONSource
 			| undefined;
 
-		if (mode !== 'planning') {
+		if (currentMode !== 'planning') {
 			routeSource?.setData({ type: 'FeatureCollection', features: [] });
 			return;
 		}
 
 		const routeFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
 
-		for (const step of steps) {
+		for (const step of currentSteps) {
 			const meta = STEP_TYPE_META[step.type];
 			const isToday =
-				step.date === activeDate ||
-				Boolean(step.endDate && activeDate >= step.date && activeDate <= step.endDate);
-			const reached = step.date <= activeDate;
+				step.date === currentDate ||
+				Boolean(step.endDate && currentDate >= step.date && currentDate <= step.endDate);
+			const reached = step.date <= currentDate;
 
 			const hasDestination =
 				meta.hasRoute && step.toLat !== undefined && step.toLng !== undefined;
@@ -580,7 +599,7 @@
 				stepMarkers.push(
 					new maplibregl.Marker({ element: fromDot, anchor: 'center' })
 						.setLngLat([step.fromLng, step.fromLat])
-						.addTo(mapInstance)
+						.addTo(map)
 				);
 
 				const toDot = createEndpointDotElement(meta.color, step.toName || step.title);
@@ -591,7 +610,7 @@
 				stepMarkers.push(
 					new maplibregl.Marker({ element: toDot, anchor: 'center' })
 						.setLngLat([step.toLng!, step.toLat!])
-						.addTo(mapInstance)
+						.addTo(map)
 				);
 
 				const midLabel = createStepLabelElement(step, isToday);
@@ -602,7 +621,7 @@
 				stepMarkers.push(
 					new maplibregl.Marker({ element: midLabel, anchor: 'center' })
 						.setLngLat(midpoint)
-						.addTo(mapInstance)
+						.addTo(map)
 				);
 			} else {
 				const el = createStepLabelElement(step, isToday);
@@ -613,7 +632,7 @@
 				stepMarkers.push(
 					new maplibregl.Marker({ element: el, anchor: 'center' })
 						.setLngLat([step.fromLng, step.fromLat])
-						.addTo(mapInstance)
+						.addTo(map)
 				);
 			}
 		}
@@ -626,25 +645,32 @@
 
 	// Sync 47-prefecture regional zoning choropleth
 	$effect(() => {
-		if (!mapInstance || !mapReady) return;
-		const zoningSource = mapInstance.getSource(ZONING_SOURCE_ID) as
+		const map = mapInstance;
+		const ready = mapReady;
+		const currentMode = mode;
+		const layer = activeLayer;
+		const snapshot = climateSnapshot;
+		const prefs = prefectures;
+
+		if (!ready || !map) return;
+		const zoningSource = map.getSource(ZONING_SOURCE_ID) as
 			| maplibregl.GeoJSONSource
 			| undefined;
 
-		if (mode !== 'planning' || !activeLayer || !climateSnapshot || !prefectures) {
+		if (currentMode !== 'planning' || !layer || !snapshot || !prefs) {
 			hoveredZone = null;
 			zoningSource?.setData({ type: 'FeatureCollection', features: [] });
 			return;
 		}
 
-		const features: PrefectureFeature[] = prefectures.features.map((f) => {
+		const features: PrefectureFeature[] = prefs.features.map((f) => {
 			const cLat = f.properties.centroidLat ?? 36;
 			const cLng = f.properties.centroidLng ?? 138;
 			const prefBase = f.properties.name.replace(/ \([^)]+\)$/, '');
-			const prefGuests = climateSnapshot.guestNightsByPrefecture?.[prefBase];
-			const val = interpolateClimateAt(cLat, cLng, climateSnapshot.stations, prefGuests);
-			const color = getLayerColor(activeLayer, val);
-			const valueLabel = formatLayerPill(activeLayer, val);
+			const prefGuests = snapshot.guestNightsByPrefecture?.[prefBase];
+			const val = interpolateClimateAt(cLat, cLng, snapshot.stations, prefGuests);
+			const color = getLayerColor(layer, val);
+			const valueLabel = formatLayerPill(layer, val);
 			const details = `Min ${val.tempMinC}°C / Max ${val.tempMaxC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • ${formatGuestNights(val.guestNights)} nuitées/mois`;
 
 			return {
