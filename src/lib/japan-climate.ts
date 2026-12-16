@@ -73,7 +73,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Température',
     shortLabel: 'Temp.',
     unit: '°C',
-    description: 'Température moyenne journalière (Open-Meteo 10 ans ou prévision)',
+    description: 'Températures min / max journalières (Open-Meteo 5 ans ou prévision)',
     stops: [
       { label: '≤ 0°C', color: '#3B6EA5' },
       { label: '8°C', color: '#6FB3B8' },
@@ -112,7 +112,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Neige',
     shortLabel: 'Neige',
     unit: 'cm',
-    description: 'Manteau neigeux médian au sol (Open-Meteo 10 ans)',
+    description: 'Manteau neigeux médian au sol (Open-Meteo 5 ans)',
     stops: [
       { label: '0 cm', color: '#CBD5E1' },
       { label: '3 cm', color: '#7DD3FC' },
@@ -125,7 +125,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Précipitations',
     shortLabel: 'Pluie',
     unit: 'mm',
-    description: 'Précipitations journalières moyennes (Open-Meteo 10 ans)',
+    description: 'Précipitations journalières moyennes (Open-Meteo 5 ans)',
     stops: [
       { label: 'Sec', color: '#E7D8C3' },
       { label: '3 mm', color: '#64B5CD' },
@@ -138,7 +138,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Tourisme',
     shortLabel: 'Tourisme',
     unit: 'nuitées',
-    description: 'Nuitées mensuelles réelles par préfecture (Japan Tourism Agency / e-Stat)',
+    description: 'Nuitées mensuelles réelles par préfecture (JTA / e-Stat année N-1)',
     stops: [
       { label: '< 600k', color: '#10B981' },
       { label: '1M', color: '#F59E0B' },
@@ -266,7 +266,7 @@ export function getLayerColor(
 }
 
 export function formatGuestNights(n: number): string {
-  if (n <= 0) return 'N/D';
+  if (!Number.isFinite(n) || n <= 0) return 'N/D';
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   return `${Math.round(n / 1_000)}k`;
 }
@@ -276,6 +276,8 @@ export function formatLayerPill(
   station: Pick<
     ClimateStationValue,
     | 'tempMeanC'
+    | 'tempMinC'
+    | 'tempMaxC'
     | 'sakuraPhase'
     | 'sakuraScore'
     | 'momijiPhase'
@@ -287,7 +289,7 @@ export function formatLayerPill(
 ): string {
   switch (layer) {
     case 'temperature':
-      return `${station.tempMeanC.toFixed(1)} °C`;
+      return `${Math.round(station.tempMinC)}° / ${Math.round(station.tempMaxC)}°C`;
     case 'sakura':
       if (station.sakuraPhase === 'pic') return `Floraison (${station.sakuraScore}%)`;
       if (station.sakuraPhase === 'debut') return `Début (${station.sakuraScore}%)`;
@@ -307,10 +309,15 @@ export function formatLayerPill(
   }
 }
 
+const ALPINE_STATION_IDS = new Set(
+  JAPAN_STATIONS.filter((s) => s.isAlpine).map((s) => s.id)
+);
+
 /**
  * Inverse-distance weighted interpolation at any (lat, lng) across Japan.
- * Uses signed diff-days for Sakura & Momiji so pre-bloom regions NEVER show "Chute" or "Fin".
- * Uses exact prefecture e-Stat guest nights when `prefectureGuestNights` is provided.
+ * - Isolates high-altitude alpine stations to within ~28km (`d2 < 0.08`) so mountain snow
+ *   does not bleed into Tokyo / Kanto / Kansai lowlands or subtropical Pacific islands.
+ * - Guards all fields against NaN/undefined.
  */
 export function interpolateClimateAt(
   lat: number,
@@ -331,27 +338,36 @@ export function interpolateClimateAt(
 
   for (const st of stations) {
     const d2 = (lat - st.lat) ** 2 + (lng - st.lng) ** 2;
-    const w = 1 / Math.max(0.002, d2 ** 1.45);
-    weightSum += w;
-    tempMean += st.tempMeanC * w;
-    tempMin += st.tempMinC * w;
-    tempMax += st.tempMaxC * w;
-    precip += st.precipitationMm * w;
-    momijiDiff += st.momijiDiffDays * w;
-    sakuraDiff += st.sakuraDiffDays * w;
-    guestSum += st.guestNights * w;
+    const isAlpine = ALPINE_STATION_IDS.has(st.id);
+    // Skip alpine-only stations outside their local mountain massif (~28km)
+    if (isAlpine && d2 > 0.08) continue;
 
-    // Keep snow sharper locally so high peaks don't bleed snow onto sea-level plains
+    const w = 1 / Math.max(0.002, d2 ** 1.5);
+    weightSum += w;
+    tempMean += (Number.isFinite(st.tempMeanC) ? st.tempMeanC : 0) * w;
+    tempMin += (Number.isFinite(st.tempMinC) ? st.tempMinC : 0) * w;
+    tempMax += (Number.isFinite(st.tempMaxC) ? st.tempMaxC : 0) * w;
+    precip += (Number.isFinite(st.precipitationMm) ? st.precipitationMm : 0) * w;
+    momijiDiff += (Number.isFinite(st.momijiDiffDays) ? st.momijiDiffDays : -99) * w;
+    sakuraDiff += (Number.isFinite(st.sakuraDiffDays) ? st.sakuraDiffDays : -99) * w;
+    guestSum += (Number.isFinite(st.guestNights) ? st.guestNights : 0) * w;
+
     const sw = 1 / Math.max(0.001, d2 ** 2);
     snowWeightSum += sw;
-    snow += st.snowfallCm * sw;
+    snow += (Number.isFinite(st.snowfallCm) ? st.snowfallCm : 0) * sw;
   }
 
-  const sDiff = Math.round(sakuraDiff / weightSum);
+  const safeW = weightSum || 1;
+  const safeSW = snowWeightSum || 1;
+  const sDiff = Math.round(sakuraDiff / safeW);
   const sakura = sakuraFromDiffDays(sDiff);
 
-  const mDiff = Math.round(momijiDiff / weightSum);
+  const mDiff = Math.round(momijiDiff / safeW);
   const momiji = momijiFromDiffDays(mDiff);
+
+  // Southern Pacific islands (Izu/Ogasawara, <34.8°N east of 139°E) have no mainland snow
+  const finalSnow =
+    lat < 34.8 && lng > 139.0 ? 0 : Math.round((snow / safeSW) * 10) / 10;
 
   return {
     id: 'zone',
@@ -359,18 +375,21 @@ export function interpolateClimateAt(
     region: '',
     lat,
     lng,
-    tempMeanC: Math.round((tempMean / weightSum) * 10) / 10,
-    tempMinC: Math.round((tempMin / weightSum) * 10) / 10,
-    tempMaxC: Math.round((tempMax / weightSum) * 10) / 10,
-    precipitationMm: Math.round((precip / weightSum) * 10) / 10,
-    snowfallCm: Math.round((snow / snowWeightSum) * 10) / 10,
+    tempMeanC: Math.round((tempMean / safeW) * 10) / 10,
+    tempMinC: Math.round((tempMin / safeW) * 10) / 10,
+    tempMaxC: Math.round((tempMax / safeW) * 10) / 10,
+    precipitationMm: Math.round((precip / safeW) * 10) / 10,
+    snowfallCm: finalSnow,
     momijiScore: momiji.score,
     momijiDiffDays: mDiff,
     momijiPhase: momiji.phase,
     sakuraScore: sakura.score,
     sakuraDiffDays: sDiff,
     sakuraPhase: sakura.phase,
-    guestNights: prefectureGuestNights ?? Math.round(guestSum / weightSum),
+    guestNights:
+      prefectureGuestNights !== undefined && Number.isFinite(prefectureGuestNights)
+        ? prefectureGuestNights
+        : Math.round(guestSum / safeW),
   };
 }
 
@@ -602,8 +621,8 @@ export async function fetchJapanClimateSeries(
   let yearsFetched = 0;
   const startedAt = Date.now();
 
-  for (let offset = 0; offset < 10; offset++) {
-    if (yearsFetched >= 3 && Date.now() - startedAt > 12_000) break;
+  for (let offset = 0; offset < 5; offset++) {
+    if (yearsFetched >= 2 && Date.now() - startedAt > 12_000) break;
 
     const targetEndYear = endArchiveYear - offset;
     const targetStartYear = targetEndYear - yearSpan;

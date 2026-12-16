@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTripDays } from '@/lib/japan-bounds';
 import { fetchJapanClimateSeries } from '@/lib/japan-climate';
 import type { ClimateDaySnapshot } from '@/lib/schemas';
-import { getRedisCache, setRedisCache } from '@/lib/storage';
+import {
+  getRedisCache,
+  purgeRedisClimateCache,
+  setRedisCache,
+} from '@/lib/storage';
 
 export const maxDuration = 30;
 
@@ -11,7 +15,7 @@ export async function GET(req: NextRequest) {
   const end = req.nextUrl.searchParams.get('end') ?? '2026-11-22';
 
   const days = getTripDays(start, end);
-  const cacheKey = `japantrip:climate:v8:${days[0]}:${days[days.length - 1]}`;
+  const cacheKey = `japantrip:climate:v9:${days[0]}:${days[days.length - 1]}`;
 
   const cached = await getRedisCache<ClimateDaySnapshot[]>(cacheKey);
   if (cached && cached[0]?.source !== 'normals') {
@@ -24,7 +28,6 @@ export async function GET(req: NextRequest) {
   const snapshots = await fetchJapanClimateSeries(days);
   const source = snapshots[0]?.source;
 
-  // Never cache degraded/offline fallback responses on CDN or Redis
   if (snapshots.length === 0 || source === 'normals') {
     return NextResponse.json(
       { snapshots, cached: false },
@@ -40,4 +43,17 @@ export async function GET(req: NextRequest) {
     { snapshots, cached: false },
     { headers: { 'Cache-Control': `public, max-age=${ttlSeconds}` } }
   );
+}
+
+/** Purge all cached weather/climate snapshots in Upstash Redis (preserves trip activities & steps). */
+export async function DELETE() {
+  try {
+    const cleared = await purgeRedisClimateCache();
+    return NextResponse.json({ cleared });
+  } catch {
+    return NextResponse.json(
+      { error: 'Impossible de purger le cache Redis.' },
+      { status: 500 }
+    );
+  }
 }

@@ -218,6 +218,15 @@ export async function setRedisCache(
   }
 }
 
+export async function purgeRedisClimateCache(): Promise<number> {
+  const { client } = getRedis();
+  const keys = await client.keys('japantrip:climate:*');
+  if (keys.length > 0) {
+    await client.del(...keys);
+  }
+  return keys.length;
+}
+
 /** Lightweight in-memory cache for autocomplete geocode queries. */
 const memoryCache = new Map<string, { expiresAt: number; payload: unknown }>();
 

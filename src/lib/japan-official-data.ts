@@ -201,29 +201,39 @@ export async function fetchOfficialJapanDatasets(): Promise<OfficialJapanDataset
   const guestNightsByPrefectureMonth: Record<string, Record<string, number>> =
     {};
 
-  const [kaikaHtml, mankaiHtml, kaedeHtml, estatJson] = await Promise.all([
-    fetch('https://www.data.jma.go.jp/sakura/data/sakura003_07.html', {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((r) => (r.ok ? r.text() : ''))
-      .catch(() => ''),
-    fetch('https://www.data.jma.go.jp/sakura/data/sakura004_07.html', {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((r) => (r.ok ? r.text() : ''))
-      .catch(() => ''),
-    fetch('https://www.data.jma.go.jp/sakura/data/phn_014.html', {
-      signal: AbortSignal.timeout(8000),
-    })
-      .then((r) => (r.ok ? r.text() : ''))
-      .catch(() => ''),
-    fetch(
-      'https://dashboard.e-stat.go.jp/api/1.0/Json/getData?Lang=EN&IndicatorCode=1003010201000010000&Cycle=1&IsSeasonalAdjustment=1&TimeFrom=20250100&TimeTo=20251200',
-      { signal: AbortSignal.timeout(9000) }
-    )
-      .then((r) => (r.ok ? (r.json() as Promise<EStatResponse>) : null))
-      .catch(() => null),
-  ]);
+  const targetYear = new Date().getUTCFullYear() - 1;
+  const prevYear = targetYear - 1;
+
+  const [kaikaHtml, mankaiHtml, kaedeHtml, estatPrimary, estatFallback] =
+    await Promise.all([
+      fetch('https://www.data.jma.go.jp/sakura/data/sakura003_07.html', {
+        signal: AbortSignal.timeout(8000),
+      })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => ''),
+      fetch('https://www.data.jma.go.jp/sakura/data/sakura004_07.html', {
+        signal: AbortSignal.timeout(8000),
+      })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => ''),
+      fetch('https://www.data.jma.go.jp/sakura/data/phn_014.html', {
+        signal: AbortSignal.timeout(8000),
+      })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => ''),
+      fetch(
+        `https://dashboard.e-stat.go.jp/api/1.0/Json/getData?Lang=EN&IndicatorCode=1003010201000010000&Cycle=1&IsSeasonalAdjustment=1&TimeFrom=${targetYear}0100&TimeTo=${targetYear}1200`,
+        { signal: AbortSignal.timeout(9000) }
+      )
+        .then((r) => (r.ok ? (r.json() as Promise<EStatResponse>) : null))
+        .catch(() => null),
+      fetch(
+        `https://dashboard.e-stat.go.jp/api/1.0/Json/getData?Lang=EN&IndicatorCode=1003010201000010000&Cycle=1&IsSeasonalAdjustment=1&TimeFrom=${prevYear}0100&TimeTo=${prevYear}1200`,
+        { signal: AbortSignal.timeout(9000) }
+      )
+        .then((r) => (r.ok ? (r.json() as Promise<EStatResponse>) : null))
+        .catch(() => null),
+    ]);
 
   if (kaikaHtml) {
     const kaika = parseJmaSakuraPreTable(kaikaHtml);
@@ -255,22 +265,30 @@ export async function fetchOfficialJapanDatasets(): Promise<OfficialJapanDataset
     }
   }
 
-  const rows = estatJson?.GET_STATS?.STATISTICAL_DATA?.DATA_INF?.DATA_OBJ ?? [];
-  for (const row of rows) {
-    const v = row.VALUE;
-    if (!v) continue;
-    const region = v['@regionCode'];
-    const time = v['@time'];
-    const num = Number(v['$']);
-    if (!region || !time || !Number.isFinite(num)) continue;
-    const prefName = JIS_TO_PREFECTURE_NAME[region];
-    if (!prefName) continue;
-    const month = time.slice(4, 6);
-    if (!guestNightsByPrefectureMonth[prefName]) {
-      guestNightsByPrefectureMonth[prefName] = {};
+  const fillFromEstat = (res: EStatResponse | null, overwrite: boolean) => {
+    const rows = res?.GET_STATS?.STATISTICAL_DATA?.DATA_INF?.DATA_OBJ ?? [];
+    for (const row of rows) {
+      const v = row.VALUE;
+      if (!v) continue;
+      const region = v['@regionCode'];
+      const time = v['@time'];
+      const num = Number(v['$']);
+      if (!region || !time || !Number.isFinite(num)) continue;
+      const prefName = JIS_TO_PREFECTURE_NAME[region];
+      if (!prefName) continue;
+      const month = time.slice(4, 6);
+      if (!guestNightsByPrefectureMonth[prefName]) {
+        guestNightsByPrefectureMonth[prefName] = {};
+      }
+      if (overwrite || guestNightsByPrefectureMonth[prefName][month] === undefined) {
+        guestNightsByPrefectureMonth[prefName][month] = num;
+      }
     }
-    guestNightsByPrefectureMonth[prefName][month] = num;
-  }
+  };
+
+  // Fill N-2 first as fallback for unpublished late months, then overwrite with N-1
+  fillFromEstat(estatFallback, true);
+  fillFromEstat(estatPrimary, true);
 
   return {
     phenologyByStationId,

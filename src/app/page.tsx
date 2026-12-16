@@ -142,7 +142,7 @@ export default function HomePage() {
     if (!tripLoaded) return;
     const start = tripData.settings.startDate;
     const end = tripData.settings.endDate;
-    const cacheKey = `japantrip:climate:v8:${start}:${end}`;
+    const cacheKey = `japantrip:climate:v9:${start}:${end}`;
 
     const cachedRaw = localStorage.getItem(cacheKey);
     if (cachedRaw) {
@@ -442,6 +442,20 @@ export default function HomePage() {
   function handleImportTripData(data: TripData) {
     setTripData(data);
     void mutateTrip({ action: 'replace_all', data });
+  }
+
+  async function handlePurgeClimateCache(): Promise<number> {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('japantrip:climate:')) {
+        localStorage.removeItem(k);
+      }
+    }
+    const res = await fetch('/api/climate', { method: 'DELETE' });
+    const json = (await res.json()) as { cleared?: number };
+    setClimateSeries([]);
+    setClimateNonce((n) => n + 1);
+    return json.cleared ?? 0;
   }
 
   function toggleCategoryFilter(cat: Category) {
@@ -797,6 +811,7 @@ export default function HomePage() {
         onSelectAuthor={handleSelectAuthor}
         onSaveSettings={handleSaveSettings}
         onImportTripData={handleImportTripData}
+        onPurgeClimateCache={handlePurgeClimateCache}
         onClose={() => setSettingsOpen(false)}
       />
 

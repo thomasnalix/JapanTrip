@@ -6,6 +6,7 @@ import {
   Cloud,
   CloudOff,
   Download,
+  Trash2,
   Upload,
   UserCheck,
   X,
@@ -30,6 +31,7 @@ interface SettingsModalProps {
   onSelectAuthor: (author: Author) => void;
   onSaveSettings: (settings: TripSettings) => void;
   onImportTripData: (data: TripData) => void;
+  onPurgeClimateCache: () => Promise<number>;
   onClose: () => void;
 }
 
@@ -44,12 +46,15 @@ export function SettingsModal({
   onSelectAuthor,
   onSaveSettings,
   onImportTripData,
+  onPurgeClimateCache,
   onClose,
 }: SettingsModalProps) {
   const [tripTitle, setTripTitle] = useState(settings.tripTitle);
   const [startDate, setStartDate] = useState(settings.startDate);
   const [endDate, setEndDate] = useState(settings.endDate);
   const [importError, setImportError] = useState('');
+  const [purgeStatus, setPurgeStatus] = useState('');
+  const [purging, setPurging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -58,6 +63,7 @@ export function SettingsModal({
       setStartDate(settings.startDate);
       setEndDate(settings.endDate);
       setImportError('');
+      setPurgeStatus('');
     }
   }, [open, settings]);
 
@@ -241,6 +247,34 @@ export function SettingsModal({
             </div>
             {importError && (
               <p className="text-[11px] text-[#C83228]">{importError}</p>
+            )}
+
+            <button
+              type="button"
+              disabled={purging}
+              onClick={async () => {
+                setPurging(true);
+                setPurgeStatus('');
+                try {
+                  const count = await onPurgeClimateCache();
+                  setPurgeStatus(
+                    `Cache météo purgé (${count} clé(s) Redis + navigateur). Rechargement en cours.`
+                  );
+                } catch {
+                  setPurgeStatus('Erreur lors de la purge du cache.');
+                } finally {
+                  setPurging(false);
+                }
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-white py-1.5 font-medium text-zinc-700 hover:bg-red-50 hover:text-[#C83228] disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {purging
+                ? 'Purge en cours...'
+                : 'Purger le cache météo (Upstash + navigateur)'}
+            </button>
+            {purgeStatus && (
+              <p className="text-[11px] text-emerald-700">{purgeStatus}</p>
             )}
           </div>
         </div>

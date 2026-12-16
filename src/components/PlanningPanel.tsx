@@ -114,7 +114,7 @@ export function PlanningPanel({
                         : climateSnapshot.source === 'forecast'
                           ? '221 sous-zones — Prévisions Open-Meteo'
                           : climateSnapshot.source === 'archive-10y'
-                            ? `221 sous-zones — Moyenne 10 ans Open-Meteo (${climateSnapshot.referenceYear - 9}–${climateSnapshot.referenceYear})`
+                            ? `221 sous-zones — Moyenne 5 ans Open-Meteo (${climateSnapshot.referenceYear - 4}–${climateSnapshot.referenceYear})`
                             : climateSnapshot.source === 'archive'
                               ? `221 sous-zones — Historique Open-Meteo (${climateSnapshot.referenceYear})`
                               : 'Open-Meteo indisponible (limite atteinte)'}

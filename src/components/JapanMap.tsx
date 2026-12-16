@@ -702,7 +702,7 @@ export function JapanMap({
       );
       const color = getLayerColor(activeLayer, val);
       const valueLabel = formatLayerPill(activeLayer, val);
-      const details = `${val.tempMeanC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • ${formatGuestNights(val.guestNights)} nuitées/mois`;
+      const details = `Min ${val.tempMinC}°C / Max ${val.tempMaxC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • ${formatGuestNights(val.guestNights)} nuitées/mois`;
 
       return {
         ...f,
