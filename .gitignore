@@ -1,10 +1,11 @@
 node_modules
+.svelte-kit
 .next
+build
 out
 .env
 .env.local
+.env.*
+!.env.example
 *.tsbuildinfo
-next-env.d.ts
-
 .vercel
-.env*
