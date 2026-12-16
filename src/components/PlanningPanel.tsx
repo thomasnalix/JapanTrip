@@ -106,11 +106,11 @@ export function PlanningPanel({
               <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
                 <span>
                   {activeLayer === 'momiji'
-                    ? '221 sous-zones — Calendrier JMA + températures 10 ans'
+                    ? '221 sous-zones — Observations JMA (かえでの紅葉日)'
                     : activeLayer === 'sakura'
-                      ? '221 sous-zones — Floraison JMA + températures printemps'
+                      ? '221 sous-zones — Observations JMA (2021–2026)'
                       : activeLayer === 'tourism'
-                        ? '221 sous-zones — Saisonnalité, fêtes & pics floraison'
+                        ? '47 préfectures — Nuitées officielles JTA / e-Stat (2025)'
                         : climateSnapshot.source === 'forecast'
                           ? '221 sous-zones — Prévisions Open-Meteo'
                           : climateSnapshot.source === 'archive-10y'

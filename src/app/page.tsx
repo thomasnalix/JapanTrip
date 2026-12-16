@@ -142,7 +142,7 @@ export default function HomePage() {
     if (!tripLoaded) return;
     const start = tripData.settings.startDate;
     const end = tripData.settings.endDate;
-    const cacheKey = `japantrip:climate:v7:${start}:${end}`;
+    const cacheKey = `japantrip:climate:v8:${start}:${end}`;
 
     const cachedRaw = localStorage.getItem(cacheKey);
     if (cachedRaw) {

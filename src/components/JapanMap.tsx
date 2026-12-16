@@ -11,6 +11,7 @@ import {
   isInsideJapan,
 } from '@/lib/japan-bounds';
 import {
+  formatGuestNights,
   formatLayerPill,
   getLayerColor,
   interpolateClimateAt,
@@ -690,10 +691,18 @@ export function JapanMap({
     const features: PrefectureFeature[] = prefectures.features.map((f) => {
       const cLat = f.properties.centroidLat ?? 36;
       const cLng = f.properties.centroidLng ?? 138;
-      const val = interpolateClimateAt(cLat, cLng, climateSnapshot.stations);
+      const prefBase = f.properties.name.replace(/ \([^)]+\)$/, '');
+      const prefGuests =
+        climateSnapshot.guestNightsByPrefecture?.[prefBase];
+      const val = interpolateClimateAt(
+        cLat,
+        cLng,
+        climateSnapshot.stations,
+        prefGuests
+      );
       const color = getLayerColor(activeLayer, val);
       const valueLabel = formatLayerPill(activeLayer, val);
-      const details = `${val.tempMeanC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • Tourisme ${val.tourismScore}%`;
+      const details = `${val.tempMeanC}°C • Neige ${val.snowfallCm}cm • Pluie ${val.precipitationMm}mm • Sakura ${val.sakuraScore}% • ${formatGuestNights(val.guestNights)} nuitées/mois`;
 
       return {
         ...f,

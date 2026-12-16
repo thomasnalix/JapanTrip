@@ -285,11 +285,13 @@ export interface ClimateStationValue {
   precipitationMm: number;
   snowfallCm: number;
   momijiScore: number; // 0-100
+  momijiDiffDays: number; // signed days relative to JMA turning date
   momijiPhase: 'vert' | 'debut' | 'pic' | 'fin';
   sakuraScore: number; // 0-100
+  sakuraDiffDays: number; // signed days relative to JMA mankai date
   sakuraPhase: 'bourgeons' | 'debut' | 'pic' | 'chute';
-  tourismScore: number; // 0-100
-  tourismLevel: 'calme' | 'modere' | 'fort' | 'pic';
+  /** Official JTA/e-Stat monthly overnight guest nights for the prefecture */
+  guestNights: number;
 }
 
 export interface ClimateDaySnapshot {
@@ -297,6 +299,8 @@ export interface ClimateDaySnapshot {
   source: 'forecast' | 'archive-10y' | 'archive' | 'normals';
   referenceYear: number;
   stations: ClimateStationValue[];
+  /** Official JTA/e-Stat monthly guest nights keyed by GeoJSON prefecture base name */
+  guestNightsByPrefecture?: Record<string, number>;
 }
 
 export function createDefaultTripData(): TripData {

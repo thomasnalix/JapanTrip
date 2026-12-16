@@ -4,58 +4,58 @@ import type {
   WeatherLayerType,
 } from './schemas';
 import { parseISODate } from './japan-bounds.ts';
+import {
+  fetchOfficialJapanDatasets,
+  type JmaPhenologyStationData,
+} from './japan-official-data.ts';
 
 export interface JapanStation {
   id: string;
   name: string;
   region: string;
+  prefectureName: string;
   lat: number;
   lng: number;
-  /** Typical Momiji peak day-of-year (1..365) from JMA averages. null for subtropical Okinawa. */
-  momijiPeakDoy: number | null;
-  /** Typical Sakura full-bloom (mankai) day-of-year (1..365) from JMA 30-year averages. */
-  sakuraPeakDoy: number;
-  /** Baseline regional tourism popularity (0..1). */
-  baseTourism: number;
+  /** True for high-elevation alpine/ski points so they don't bleed snow into nearby lowland cities. */
+  isAlpine?: boolean;
 }
 
-// 35 meteorological stations spanning Okinawa -> Kyushu -> Shikoku -> Honshu -> Hokkaido (coastal + alpine)
 export const JAPAN_STATIONS: JapanStation[] = [
-  { id: 'ishigaki', name: 'Ishigaki', region: 'Okinawa', lat: 24.34, lng: 124.16, momijiPeakDoy: null, sakuraPeakDoy: 25, baseTourism: 0.45 },
-  { id: 'naha', name: 'Naha', region: 'Okinawa', lat: 26.21, lng: 127.68, momijiPeakDoy: null, sakuraPeakDoy: 36, baseTourism: 0.62 },
-  { id: 'kagoshima', name: 'Kagoshima', region: 'Kyushu', lat: 31.59, lng: 130.56, momijiPeakDoy: 334, sakuraPeakDoy: 92, baseTourism: 0.42 },
-  { id: 'kumamoto', name: 'Kumamoto', region: 'Kyushu', lat: 32.80, lng: 130.71, momijiPeakDoy: 328, sakuraPeakDoy: 88, baseTourism: 0.40 },
-  { id: 'nagasaki', name: 'Nagasaki', region: 'Kyushu', lat: 32.75, lng: 129.88, momijiPeakDoy: 330, sakuraPeakDoy: 89, baseTourism: 0.44 },
-  { id: 'fukuoka', name: 'Fukuoka', region: 'Kyushu', lat: 33.59, lng: 130.40, momijiPeakDoy: 327, sakuraPeakDoy: 88, baseTourism: 0.65 },
-  { id: 'hiroshima', name: 'Hiroshima', region: 'Chugoku', lat: 34.39, lng: 132.46, momijiPeakDoy: 322, sakuraPeakDoy: 90, baseTourism: 0.66 },
-  { id: 'matsuyama', name: 'Matsuyama', region: 'Shikoku', lat: 33.84, lng: 132.77, momijiPeakDoy: 325, sakuraPeakDoy: 90, baseTourism: 0.34 },
-  { id: 'takamatsu', name: 'Takamatsu', region: 'Shikoku', lat: 34.34, lng: 134.05, momijiPeakDoy: 324, sakuraPeakDoy: 91, baseTourism: 0.36 },
-  { id: 'osaka', name: 'Osaka', region: 'Kansai', lat: 34.69, lng: 135.50, momijiPeakDoy: 330, sakuraPeakDoy: 92, baseTourism: 0.86 },
-  { id: 'kyoto', name: 'Kyoto', region: 'Kansai', lat: 35.01, lng: 135.77, momijiPeakDoy: 327, sakuraPeakDoy: 92, baseTourism: 0.94 },
-  { id: 'nara', name: 'Nara', region: 'Kansai', lat: 34.68, lng: 135.80, momijiPeakDoy: 326, sakuraPeakDoy: 93, baseTourism: 0.72 },
-  { id: 'nagoya', name: 'Nagoya', region: 'Chubu', lat: 35.18, lng: 136.91, momijiPeakDoy: 328, sakuraPeakDoy: 90, baseTourism: 0.56 },
-  { id: 'shizuoka', name: 'Shizuoka', region: 'Chubu', lat: 34.98, lng: 138.38, momijiPeakDoy: 332, sakuraPeakDoy: 91, baseTourism: 0.45 },
-  { id: 'fuji', name: 'Kawaguchiko', region: 'Mont Fuji', lat: 35.50, lng: 138.76, momijiPeakDoy: 313, sakuraPeakDoy: 103, baseTourism: 0.82 },
-  { id: 'tokyo', name: 'Tokyo', region: 'Kanto', lat: 35.68, lng: 139.77, momijiPeakDoy: 332, sakuraPeakDoy: 89, baseTourism: 0.95 },
-  { id: 'nikko', name: 'Nikko', region: 'Kanto Nord', lat: 36.75, lng: 139.60, momijiPeakDoy: 304, sakuraPeakDoy: 106, baseTourism: 0.60 },
-  { id: 'nagano', name: 'Nagano', region: 'Alpes', lat: 36.65, lng: 138.19, momijiPeakDoy: 309, sakuraPeakDoy: 107, baseTourism: 0.52 },
-  { id: 'takayama', name: 'Takayama', region: 'Alpes', lat: 36.14, lng: 137.25, momijiPeakDoy: 308, sakuraPeakDoy: 109, baseTourism: 0.62 },
-  { id: 'kanazawa', name: 'Kanazawa', region: 'Hokuriku', lat: 36.56, lng: 136.66, momijiPeakDoy: 321, sakuraPeakDoy: 98, baseTourism: 0.64 },
-  { id: 'niigata', name: 'Niigata', region: 'Hokuriku', lat: 37.92, lng: 139.04, momijiPeakDoy: 317, sakuraPeakDoy: 103, baseTourism: 0.32 },
-  { id: 'sendai', name: 'Sendai', region: 'Tohoku', lat: 38.27, lng: 140.87, momijiPeakDoy: 315, sakuraPeakDoy: 103, baseTourism: 0.46 },
-  { id: 'morioka', name: 'Morioka', region: 'Tohoku', lat: 39.70, lng: 141.15, momijiPeakDoy: 305, sakuraPeakDoy: 114, baseTourism: 0.28 },
-  { id: 'aomori', name: 'Aomori', region: 'Tohoku', lat: 40.82, lng: 140.75, momijiPeakDoy: 307, sakuraPeakDoy: 116, baseTourism: 0.34 },
-  { id: 'hakodate', name: 'Hakodate', region: 'Hokkaido', lat: 41.77, lng: 140.73, momijiPeakDoy: 304, sakuraPeakDoy: 122, baseTourism: 0.50 },
-  { id: 'niseko', name: 'Niseko', region: 'Hokkaido Ouest', lat: 42.80, lng: 140.68, momijiPeakDoy: 295, sakuraPeakDoy: 131, baseTourism: 0.55 },
-  { id: 'sapporo', name: 'Sapporo', region: 'Hokkaido', lat: 43.06, lng: 141.35, momijiPeakDoy: 300, sakuraPeakDoy: 125, baseTourism: 0.72 },
-  { id: 'asahikawa', name: 'Asahikawa', region: 'Hokkaido', lat: 43.77, lng: 142.36, momijiPeakDoy: 292, sakuraPeakDoy: 129, baseTourism: 0.36 },
-  { id: 'daisetsuzan', name: 'Daisetsuzan', region: 'Hokkaido Centre', lat: 43.66, lng: 142.85, momijiPeakDoy: 276, sakuraPeakDoy: 142, baseTourism: 0.32 },
-  { id: 'kushiro', name: 'Kushiro', region: 'Hokkaido Est', lat: 42.98, lng: 144.38, momijiPeakDoy: 297, sakuraPeakDoy: 138, baseTourism: 0.24 },
-  { id: 'wakkanai', name: 'Wakkanai', region: 'Hokkaido Nord', lat: 45.41, lng: 141.67, momijiPeakDoy: 290, sakuraPeakDoy: 138, baseTourism: 0.20 },
-  { id: 'hakuba', name: 'Hakuba', region: 'Alpes Nord', lat: 36.70, lng: 137.86, momijiPeakDoy: 299, sakuraPeakDoy: 116, baseTourism: 0.52 },
-  { id: 'tateyama', name: 'Tateyama', region: 'Alpes', lat: 36.58, lng: 137.60, momijiPeakDoy: 296, sakuraPeakDoy: 118, baseTourism: 0.44 },
-  { id: 'yuzawa', name: 'Yuzawa', region: 'Niigata Montagne', lat: 36.93, lng: 138.81, momijiPeakDoy: 305, sakuraPeakDoy: 112, baseTourism: 0.42 },
-  { id: 'zao', name: 'Zao', region: 'Tohoku Montagne', lat: 38.14, lng: 140.44, momijiPeakDoy: 298, sakuraPeakDoy: 114, baseTourism: 0.38 },
+  { id: 'ishigaki', name: 'Ishigaki', region: 'Okinawa', prefectureName: 'Okinawa', lat: 24.34, lng: 124.16 },
+  { id: 'naha', name: 'Naha', region: 'Okinawa', prefectureName: 'Okinawa', lat: 26.21, lng: 127.68 },
+  { id: 'kagoshima', name: 'Kagoshima', region: 'Kyushu', prefectureName: 'Kagoshima', lat: 31.59, lng: 130.56 },
+  { id: 'kumamoto', name: 'Kumamoto', region: 'Kyushu', prefectureName: 'Kumamoto', lat: 32.80, lng: 130.71 },
+  { id: 'nagasaki', name: 'Nagasaki', region: 'Kyushu', prefectureName: 'Nagasaki', lat: 32.75, lng: 129.88 },
+  { id: 'fukuoka', name: 'Fukuoka', region: 'Kyushu', prefectureName: 'Fukuoka', lat: 33.59, lng: 130.40 },
+  { id: 'hiroshima', name: 'Hiroshima', region: 'Chugoku', prefectureName: 'Hiroshima', lat: 34.39, lng: 132.46 },
+  { id: 'matsuyama', name: 'Matsuyama', region: 'Shikoku', prefectureName: 'Ehime', lat: 33.84, lng: 132.77 },
+  { id: 'takamatsu', name: 'Takamatsu', region: 'Shikoku', prefectureName: 'Kagawa', lat: 34.34, lng: 134.05 },
+  { id: 'osaka', name: 'Osaka', region: 'Kansai', prefectureName: 'Osaka', lat: 34.69, lng: 135.50 },
+  { id: 'kyoto', name: 'Kyoto', region: 'Kansai', prefectureName: 'Kyoto', lat: 35.01, lng: 135.77 },
+  { id: 'nara', name: 'Nara', region: 'Kansai', prefectureName: 'Nara', lat: 34.68, lng: 135.80 },
+  { id: 'nagoya', name: 'Nagoya', region: 'Chubu', prefectureName: 'Aichi', lat: 35.18, lng: 136.91 },
+  { id: 'shizuoka', name: 'Shizuoka', region: 'Chubu', prefectureName: 'Shizuoka', lat: 34.98, lng: 138.38 },
+  { id: 'fuji', name: 'Kawaguchiko', region: 'Mont Fuji', prefectureName: 'Yamanashi', lat: 35.50, lng: 138.76, isAlpine: true },
+  { id: 'tokyo', name: 'Tokyo', region: 'Kanto', prefectureName: 'Tokyo', lat: 35.68, lng: 139.77 },
+  { id: 'nikko', name: 'Nikko', region: 'Kanto Nord', prefectureName: 'Tochigi', lat: 36.75, lng: 139.60, isAlpine: true },
+  { id: 'nagano', name: 'Nagano', region: 'Alpes', prefectureName: 'Nagano', lat: 36.65, lng: 138.19 },
+  { id: 'takayama', name: 'Takayama', region: 'Alpes', prefectureName: 'Gifu', lat: 36.14, lng: 137.25, isAlpine: true },
+  { id: 'kanazawa', name: 'Kanazawa', region: 'Hokuriku', prefectureName: 'Ishikawa', lat: 36.56, lng: 136.66 },
+  { id: 'niigata', name: 'Niigata', region: 'Hokuriku', prefectureName: 'Niigata', lat: 37.92, lng: 139.04 },
+  { id: 'sendai', name: 'Sendai', region: 'Tohoku', prefectureName: 'Miyagi', lat: 38.27, lng: 140.87 },
+  { id: 'morioka', name: 'Morioka', region: 'Tohoku', prefectureName: 'Iwate', lat: 39.70, lng: 141.15 },
+  { id: 'aomori', name: 'Aomori', region: 'Tohoku', prefectureName: 'Aomori', lat: 40.82, lng: 140.75 },
+  { id: 'hakodate', name: 'Hakodate', region: 'Hokkaido', prefectureName: 'Hokkai Do', lat: 41.77, lng: 140.73 },
+  { id: 'niseko', name: 'Niseko', region: 'Hokkaido Ouest', prefectureName: 'Hokkai Do', lat: 42.80, lng: 140.68, isAlpine: true },
+  { id: 'sapporo', name: 'Sapporo', region: 'Hokkaido', prefectureName: 'Hokkai Do', lat: 43.06, lng: 141.35 },
+  { id: 'asahikawa', name: 'Asahikawa', region: 'Hokkaido', prefectureName: 'Hokkai Do', lat: 43.77, lng: 142.36 },
+  { id: 'daisetsuzan', name: 'Daisetsuzan', region: 'Hokkaido Centre', prefectureName: 'Hokkai Do', lat: 43.66, lng: 142.85, isAlpine: true },
+  { id: 'kushiro', name: 'Kushiro', region: 'Hokkaido Est', prefectureName: 'Hokkai Do', lat: 42.98, lng: 144.38 },
+  { id: 'wakkanai', name: 'Wakkanai', region: 'Hokkaido Nord', prefectureName: 'Hokkai Do', lat: 45.41, lng: 141.67 },
+  { id: 'hakuba', name: 'Hakuba', region: 'Alpes Nord', prefectureName: 'Nagano', lat: 36.70, lng: 137.86, isAlpine: true },
+  { id: 'tateyama', name: 'Tateyama', region: 'Alpes', prefectureName: 'Toyama', lat: 36.58, lng: 137.60, isAlpine: true },
+  { id: 'yuzawa', name: 'Yuzawa', region: 'Niigata Montagne', prefectureName: 'Niigata', lat: 36.93, lng: 138.81, isAlpine: true },
+  { id: 'zao', name: 'Zao', region: 'Tohoku Montagne', prefectureName: 'Yamagata', lat: 38.14, lng: 140.44, isAlpine: true },
 ];
 
 export interface LayerMeta {
@@ -73,7 +73,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Température',
     shortLabel: 'Temp.',
     unit: '°C',
-    description: 'Température moyenne journalière (moyenne 10 ans ou prévision)',
+    description: 'Température moyenne journalière (Open-Meteo 10 ans ou prévision)',
     stops: [
       { label: '≤ 0°C', color: '#3B6EA5' },
       { label: '8°C', color: '#6FB3B8' },
@@ -86,7 +86,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Sakura (桜)',
     shortLabel: 'Sakura',
     unit: '%',
-    description: 'Arrivée du printemps et floraison des cerisiers',
+    description: 'Observations officielles JMA (ouverture et pleine floraison 2021–2026)',
     stops: [
       { label: 'Bourgeons', color: '#94A3B8' },
       { label: 'Début', color: '#F9A8D4' },
@@ -99,7 +99,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Momiji (紅葉)',
     shortLabel: 'Momiji',
     unit: '%',
-    description: "Progression saisonnière des érables rouges d'automne",
+    description: 'Observations officielles JMA (couleurs d’automne 2025–2026)',
     stops: [
       { label: 'Vert', color: '#4D7C5B' },
       { label: 'Début', color: '#E89B3C' },
@@ -112,7 +112,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Neige',
     shortLabel: 'Neige',
     unit: 'cm',
-    description: 'Manteau neigeux estimé au sol (cumul 14j corrigé de la fonte)',
+    description: 'Manteau neigeux médian au sol (Open-Meteo 10 ans)',
     stops: [
       { label: '0 cm', color: '#CBD5E1' },
       { label: '3 cm', color: '#7DD3FC' },
@@ -125,7 +125,7 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     label: 'Précipitations',
     shortLabel: 'Pluie',
     unit: 'mm',
-    description: 'Précipitations journalières totales',
+    description: 'Précipitations journalières moyennes (Open-Meteo 10 ans)',
     stops: [
       { label: 'Sec', color: '#E7D8C3' },
       { label: '3 mm', color: '#64B5CD' },
@@ -137,13 +137,13 @@ export const WEATHER_LAYERS: Record<WeatherLayerType, LayerMeta> = {
     id: 'tourism',
     label: 'Tourisme',
     shortLabel: 'Tourisme',
-    unit: '%',
-    description: 'Affluence touristique estimée (fêtes, saisons, zones clés)',
+    unit: 'nuitées',
+    description: 'Nuitées mensuelles réelles par préfecture (Japan Tourism Agency / e-Stat)',
     stops: [
-      { label: 'Calme', color: '#10B981' },
-      { label: 'Modéré', color: '#F59E0B' },
-      { label: 'Élevé', color: '#EA580C' },
-      { label: 'Pic', color: '#991B1B' },
+      { label: '< 600k', color: '#10B981' },
+      { label: '1M', color: '#F59E0B' },
+      { label: '2.5M', color: '#EA580C' },
+      { label: '≥ 4M', color: '#991B1B' },
     ],
   },
 };
@@ -155,146 +155,70 @@ export function dayOfYear(dateStr: string): number {
   return Math.floor((d.getTime() - start) / 86_400_000);
 }
 
-/**
- * Compute Momiji progression (0..100) combining JMA baseline peak dates
- * with autumn temperatures.
- */
-export function computeMomijiForDate(
-  station: JapanStation,
-  dateStr: string,
-  tempMeanC?: number,
-  tempMinC?: number
-): { score: number; phase: 'vert' | 'debut' | 'pic' | 'fin' } {
-  if (station.momijiPeakDoy === null) {
-    return { score: 0, phase: 'vert' };
-  }
-  const doy = dayOfYear(dateStr);
-
-  let thermalShiftDays = 0;
-  if (tempMeanC !== undefined && tempMinC !== undefined) {
-    if (tempMeanC > 16.5 && doy > 280) {
-      thermalShiftDays = Math.min(8, Math.round((tempMeanC - 16.5) * 1.4));
-    } else if (tempMinC < 6 && tempMeanC < 11 && doy > 260) {
-      thermalShiftDays = -Math.min(5, Math.round((11 - tempMeanC) * 0.8));
-    }
-  }
-
-  const adjustedPeak = station.momijiPeakDoy + thermalShiftDays;
-  const diff = doy - adjustedPeak;
-
-  if (diff < -24) return { score: 5, phase: 'vert' };
-  if (diff < -7) {
-    const score = Math.round(((diff + 24) / 17) * 65 + 10);
-    return { score: Math.min(75, Math.max(10, score)), phase: 'debut' };
-  }
-  if (diff <= 8) {
-    const closeness = 1 - Math.abs(diff) / 10;
-    return { score: Math.min(100, Math.max(80, Math.round(80 + closeness * 20))), phase: 'pic' };
-  }
-  if (diff <= 24) {
-    return { score: Math.max(8, Math.round(75 - ((diff - 8) / 16) * 67)), phase: 'fin' };
-  }
-  return { score: 0, phase: 'vert' };
-}
-
-/**
- * Compute Sakura (cherry blossom) progression (0..100) combining JMA full-bloom averages
- * with spring temperature shifts.
- */
-export function computeSakuraForDate(
-  station: JapanStation,
-  dateStr: string,
-  tempMeanC?: number
+function sakuraFromDiffDays(
+  diff: number,
+  kaikaSpan = 7
 ): { score: number; phase: 'bourgeons' | 'debut' | 'pic' | 'chute' } {
-  const doy = dayOfYear(dateStr);
-
-  // Warm springs advance bloom slightly; cold springs delay it
-  let thermalShiftDays = 0;
-  if (tempMeanC !== undefined && doy >= 45 && doy <= 150) {
-    if (tempMeanC > 13.5) {
-      thermalShiftDays = -Math.min(6, Math.round((tempMeanC - 13.5) * 1.1));
-    } else if (tempMeanC < 7.5) {
-      thermalShiftDays = Math.min(6, Math.round((7.5 - tempMeanC) * 1.0));
-    }
+  const startOffset = -Math.max(5, Math.min(18, kaikaSpan));
+  if (diff < startOffset) {
+    return { score: 0, phase: 'bourgeons' };
   }
-
-  const peak = station.sakuraPeakDoy + thermalShiftDays;
-  const diff = doy - peak;
-
-  if (diff < -18) return { score: 0, phase: 'bourgeons' };
-  if (diff < -4) {
-    const score = Math.round(((diff + 18) / 14) * 65 + 10);
-    return { score: Math.min(75, Math.max(10, score)), phase: 'debut' };
+  if (diff < -2) {
+    const t = (diff - startOffset) / (-2 - startOffset);
+    return { score: Math.round(15 + t * 65), phase: 'debut' };
   }
   if (diff <= 6) {
-    const closeness = 1 - Math.abs(diff) / 8;
-    return { score: Math.min(100, Math.max(82, Math.round(82 + closeness * 18))), phase: 'pic' };
+    const closeness = 1 - Math.abs(diff - 2) / 6;
+    return {
+      score: Math.min(100, Math.max(82, Math.round(84 + closeness * 16))),
+      phase: 'pic',
+    };
   }
-  if (diff <= 16) {
-    return { score: Math.max(10, Math.round(75 - ((diff - 6) / 10) * 65)), phase: 'chute' };
+  if (diff <= 14) {
+    return {
+      score: Math.max(10, Math.round(75 - ((diff - 6) / 8) * 65)),
+      phase: 'chute',
+    };
   }
   return { score: 0, phase: 'bourgeons' };
 }
 
-/**
- * Compute seasonal tourism crowd index (0..100) by station & calendar date.
- * Combines regional popularity with national holidays (Golden Week, Obon, New Year),
- * Hokkaido Yuki Matsuri, winter ski peaks, Sakura full bloom, and Momiji peak.
- */
-export function computeTourismForDate(
-  station: JapanStation,
-  dateStr: string,
-  sakuraScore: number,
-  momijiScore: number,
-  snowfallCm: number
-): { score: number; level: 'calme' | 'modere' | 'fort' | 'pic' } {
-  const mmdd = dateStr.slice(5);
-  let factor = station.baseTourism * 0.62;
-
-  // Oshogatsu (New Year): Dec 28 - Jan 4
-  if (mmdd >= '12-28' || mmdd <= '01-04') {
-    factor += 0.28;
+function momijiFromDiffDays(diff: number): {
+  score: number;
+  phase: 'vert' | 'debut' | 'pic' | 'fin';
+} {
+  if (diff < -18) return { score: 0, phase: 'vert' };
+  if (diff < -4) {
+    const t = (diff + 18) / 14;
+    return { score: Math.round(12 + t * 63), phase: 'debut' };
   }
-  // Sapporo Snow Festival (Yuki Matsuri): Feb 4 - Feb 11
-  if (mmdd >= '02-04' && mmdd <= '02-11' && station.region.includes('Hokkaido')) {
-    factor += 0.36;
+  if (diff <= 10) {
+    const closeness = 1 - Math.abs(diff - 3) / 8;
+    return {
+      score: Math.min(100, Math.max(80, Math.round(82 + closeness * 18))),
+      phase: 'pic',
+    };
   }
-  // Winter ski season (Jan - Feb) in snow resorts
-  if ((mmdd >= '01-05' && mmdd <= '02-28') && snowfallCm >= 10) {
-    factor += 0.22;
+  if (diff <= 24) {
+    return {
+      score: Math.max(8, Math.round(75 - ((diff - 10) / 14) * 67)),
+      phase: 'fin',
+    };
   }
-  // Golden Week: Apr 29 - May 5
-  if (mmdd >= '04-29' && mmdd <= '05-05') {
-    factor += 0.35;
-  }
-  // Obon / Summer peak: Aug 10 - Aug 18
-  if (mmdd >= '08-10' && mmdd <= '08-18') {
-    factor += 0.30;
-  }
-  // Okinawa summer beach season: Jul - Aug
-  if (mmdd >= '07-01' && mmdd <= '08-31' && station.region === 'Okinawa') {
-    factor += 0.32;
-  }
-  // Sakura & Momiji bloom surges
-  if (sakuraScore >= 35) {
-    factor += (sakuraScore / 100) * 0.34;
-  }
-  if (momijiScore >= 35) {
-    factor += (momijiScore / 100) * 0.30;
-  }
-
-  const score = Math.min(100, Math.max(8, Math.round(factor * 100)));
-  let level: 'calme' | 'modere' | 'fort' | 'pic' = 'calme';
-  if (score >= 82) level = 'pic';
-  else if (score >= 62) level = 'fort';
-  else if (score >= 38) level = 'modere';
-
-  return { score, level };
+  return { score: 0, phase: 'vert' };
 }
 
 export function getLayerColor(
   layer: WeatherLayerType,
-  station: ClimateStationValue
+  station: Pick<
+    ClimateStationValue,
+    | 'tempMeanC'
+    | 'sakuraPhase'
+    | 'momijiPhase'
+    | 'snowfallCm'
+    | 'precipitationMm'
+    | 'guestNights'
+  >
 ): string {
   switch (layer) {
     case 'temperature': {
@@ -332,12 +256,19 @@ export function getLayerColor(
       return '#1E3A8A';
     }
     case 'tourism': {
-      if (station.tourismLevel === 'pic') return '#991B1B';
-      if (station.tourismLevel === 'fort') return '#EA580C';
-      if (station.tourismLevel === 'modere') return '#F59E0B';
+      const g = station.guestNights;
+      if (g >= 4_000_000) return '#991B1B';
+      if (g >= 2_000_000) return '#EA580C';
+      if (g >= 700_000) return '#F59E0B';
       return '#10B981';
     }
   }
+}
+
+export function formatGuestNights(n: number): string {
+  if (n <= 0) return 'N/D';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  return `${Math.round(n / 1_000)}k`;
 }
 
 export function formatLayerPill(
@@ -351,8 +282,7 @@ export function formatLayerPill(
     | 'momijiScore'
     | 'snowfallCm'
     | 'precipitationMm'
-    | 'tourismLevel'
-    | 'tourismScore'
+    | 'guestNights'
   >
 ): string {
   switch (layer) {
@@ -373,21 +303,20 @@ export function formatLayerPill(
     case 'precipitation':
       return `${station.precipitationMm.toFixed(1)} mm`;
     case 'tourism':
-      if (station.tourismLevel === 'pic') return `Pic (${station.tourismScore}%)`;
-      if (station.tourismLevel === 'fort') return `Élevé (${station.tourismScore}%)`;
-      if (station.tourismLevel === 'modere') return `Modéré (${station.tourismScore}%)`;
-      return `Calme (${station.tourismScore}%)`;
+      return `${formatGuestNights(station.guestNights)} nuitées`;
   }
 }
 
 /**
- * Inverse-distance weighted interpolation at any (lat, lng) across Japan
- * so each sub-zone polygon gets a smooth regional value.
+ * Inverse-distance weighted interpolation at any (lat, lng) across Japan.
+ * Uses signed diff-days for Sakura & Momiji so pre-bloom regions NEVER show "Chute" or "Fin".
+ * Uses exact prefecture e-Stat guest nights when `prefectureGuestNights` is provided.
  */
 export function interpolateClimateAt(
   lat: number,
   lng: number,
-  stations: ClimateStationValue[]
+  stations: ClimateStationValue[],
+  prefectureGuestNights?: number
 ): ClimateStationValue {
   let weightSum = 0;
   let tempMean = 0;
@@ -395,41 +324,34 @@ export function interpolateClimateAt(
   let tempMax = 0;
   let precip = 0;
   let snow = 0;
-  let momijiScore = 0;
-  let sakuraScore = 0;
-  let tourismScore = 0;
+  let snowWeightSum = 0;
+  let momijiDiff = 0;
+  let sakuraDiff = 0;
+  let guestSum = 0;
 
   for (const st of stations) {
     const d2 = (lat - st.lat) ** 2 + (lng - st.lng) ** 2;
-    const w = 1 / Math.max(0.002, d2);
+    const w = 1 / Math.max(0.002, d2 ** 1.45);
     weightSum += w;
     tempMean += st.tempMeanC * w;
     tempMin += st.tempMinC * w;
     tempMax += st.tempMaxC * w;
     precip += st.precipitationMm * w;
-    snow += st.snowfallCm * w;
-    momijiScore += st.momijiScore * w;
-    sakuraScore += st.sakuraScore * w;
-    tourismScore += st.tourismScore * w;
+    momijiDiff += st.momijiDiffDays * w;
+    sakuraDiff += st.sakuraDiffDays * w;
+    guestSum += st.guestNights * w;
+
+    // Keep snow sharper locally so high peaks don't bleed snow onto sea-level plains
+    const sw = 1 / Math.max(0.001, d2 ** 2);
+    snowWeightSum += sw;
+    snow += st.snowfallCm * sw;
   }
 
-  const mScore = Math.round(momijiScore / weightSum);
-  let momijiPhase: ClimateStationValue['momijiPhase'] = 'vert';
-  if (mScore >= 78) momijiPhase = 'pic';
-  else if (mScore >= 35) momijiPhase = 'debut';
-  else if (mScore >= 12) momijiPhase = 'fin';
+  const sDiff = Math.round(sakuraDiff / weightSum);
+  const sakura = sakuraFromDiffDays(sDiff);
 
-  const sScore = Math.round(sakuraScore / weightSum);
-  let sakuraPhase: ClimateStationValue['sakuraPhase'] = 'bourgeons';
-  if (sScore >= 78) sakuraPhase = 'pic';
-  else if (sScore >= 35) sakuraPhase = 'debut';
-  else if (sScore >= 12) sakuraPhase = 'chute';
-
-  const tScore = Math.round(tourismScore / weightSum);
-  let tourismLevel: ClimateStationValue['tourismLevel'] = 'calme';
-  if (tScore >= 82) tourismLevel = 'pic';
-  else if (tScore >= 62) tourismLevel = 'fort';
-  else if (tScore >= 38) tourismLevel = 'modere';
+  const mDiff = Math.round(momijiDiff / weightSum);
+  const momiji = momijiFromDiffDays(mDiff);
 
   return {
     id: 'zone',
@@ -441,13 +363,14 @@ export function interpolateClimateAt(
     tempMinC: Math.round((tempMin / weightSum) * 10) / 10,
     tempMaxC: Math.round((tempMax / weightSum) * 10) / 10,
     precipitationMm: Math.round((precip / weightSum) * 10) / 10,
-    snowfallCm: Math.round((snow / weightSum) * 10) / 10,
-    momijiScore: mScore,
-    momijiPhase,
-    sakuraScore: sScore,
-    sakuraPhase,
-    tourismScore: tScore,
-    tourismLevel,
+    snowfallCm: Math.round((snow / snowWeightSum) * 10) / 10,
+    momijiScore: momiji.score,
+    momijiDiffDays: mDiff,
+    momijiPhase: momiji.phase,
+    sakuraScore: sakura.score,
+    sakuraDiffDays: sDiff,
+    sakuraPhase: sakura.phase,
+    guestNights: prefectureGuestNights ?? Math.round(guestSum / weightSum),
   };
 }
 
@@ -478,48 +401,78 @@ function addDaysISO(dateStr: string, delta: number): string {
   return `${y}-${m}-${day}`;
 }
 
-function buildSeasonalOnlySnapshots(dates: string[]): ClimateDaySnapshot[] {
-  return dates.map((date) => ({
-    date,
-    source: 'normals',
-    referenceYear: new Date().getUTCFullYear(),
-    stations: JAPAN_STATIONS.map((st) => {
-      const momiji = computeMomijiForDate(st, date);
-      const sakura = computeSakuraForDate(st, date);
-      const tourism = computeTourismForDate(
-        st,
-        date,
-        sakura.score,
-        momiji.score,
-        0
-      );
-      return {
-        id: st.id,
-        name: st.name,
-        region: st.region,
-        lat: st.lat,
-        lng: st.lng,
-        tempMeanC: 0,
-        tempMinC: 0,
-        tempMaxC: 0,
-        precipitationMm: 0,
-        snowfallCm: 0,
-        momijiScore: momiji.score,
-        momijiPhase: momiji.phase,
-        sakuraScore: sakura.score,
-        sakuraPhase: sakura.phase,
-        tourismScore: tourism.score,
-        tourismLevel: tourism.level,
-      };
-    }),
-  }));
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 !== 0
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function buildPhenologyForStation(
+  station: JapanStation,
+  dateStr: string,
+  phenologyMap: Record<string, JmaPhenologyStationData>
+): {
+  sakuraScore: number;
+  sakuraDiffDays: number;
+  sakuraPhase: ClimateStationValue['sakuraPhase'];
+  momijiScore: number;
+  momijiDiffDays: number;
+  momijiPhase: ClimateStationValue['momijiPhase'];
+} {
+  const doy = dayOfYear(dateStr);
+  const jma = phenologyMap[station.id];
+
+  // For stations without a direct JMA specimen tree, find nearest station that has JMA data
+  const findNearest = (
+    key: keyof JmaPhenologyStationData
+  ): number | undefined => {
+    if (jma?.[key] !== undefined) return jma[key];
+    let bestD2 = Infinity;
+    let bestVal: number | undefined;
+    for (const other of JAPAN_STATIONS) {
+      const val = phenologyMap[other.id]?.[key];
+      if (val === undefined) continue;
+      const d2 = (station.lat - other.lat) ** 2 + (station.lng - other.lng) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestVal = val;
+      }
+    }
+    return bestVal;
+  };
+
+  const mankaiDoy = findNearest('sakuraMankaiDoy');
+  const kaikaDoy = findNearest('sakuraKaikaDoy');
+  const sakuraDiffDays = mankaiDoy !== undefined ? doy - mankaiDoy : -99;
+  const kaikaSpan =
+    mankaiDoy !== undefined && kaikaDoy !== undefined
+      ? Math.max(5, mankaiDoy - kaikaDoy)
+      : 7;
+  const sakura = sakuraFromDiffDays(sakuraDiffDays, kaikaSpan);
+
+  const momijiDoy =
+    station.region === 'Okinawa' ? undefined : findNearest('momijiDoy');
+  const momijiDiffDays = momijiDoy !== undefined ? doy - momijiDoy : -99;
+  const momiji = momijiFromDiffDays(momijiDiffDays);
+
+  return {
+    sakuraScore: sakura.score,
+    sakuraDiffDays,
+    sakuraPhase: sakura.phase,
+    momijiScore: momiji.score,
+    momijiDiffDays,
+    momijiPhase: momiji.phase,
+  };
 }
 
 /**
- * Fetch daily weather for all 35 Japanese stations across `dates` from Open-Meteo:
- * - If within the next 14 days: live 14-day forecast.
- * - Otherwise: up to 10-year historical average (e.g. 2016–2025) fetched ONLY for the
- *   relevant trip window per year (so it finishes in a few seconds instead of fetching 3,300+ days).
+ * Fetch real official Japanese climate, JMA Sakura/Momiji, and JTA/e-Stat tourism data:
+ * - Weather: Open-Meteo 10-year historical average (with MEDIAN snowpack so rare storms don't fake permanent snow)
+ * - Sakura & Momiji: JMA official observation tables (data.jma.go.jp)
+ * - Tourism: Official JTA/e-Stat monthly overnight guest nights per prefecture (dashboard.e-stat.go.jp)
  */
 export async function fetchJapanClimateSeries(
   dates: string[]
@@ -529,6 +482,9 @@ export async function fetchJapanClimateSeries(
   const firstDate = parseISODate(dates[0]);
   const lastDate = parseISODate(dates[dates.length - 1]);
   if (!firstDate || !lastDate) return [];
+
+  // Fetch JMA Sakura/Momiji + e-Stat prefecture guest nights in parallel
+  const officialPromise = fetchOfficialJapanDatasets();
 
   const now = new Date();
   const todayUtc = Date.UTC(
@@ -556,26 +512,37 @@ export async function fetchJapanClimateSeries(
       timezone: 'Asia/Tokyo',
     });
 
-    try {
-      const res = await fetch(
-        `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
-        { signal: AbortSignal.timeout(8000) }
-      );
-      if (!res.ok) return buildSeasonalOnlySnapshots(dates);
-      const raw = (await res.json()) as
-        | OpenMeteoSingleResponse[]
-        | OpenMeteoSingleResponse;
-      const list = Array.isArray(raw) ? raw : [raw];
-      if (list.length !== JAPAN_STATIONS.length) {
-        return buildSeasonalOnlySnapshots(dates);
+    const [official, weatherRes] = await Promise.all([
+      officialPromise,
+      fetch(`https://api.open-meteo.com/v1/forecast?${params.toString()}`, {
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null),
+    ]);
+
+    const raw = weatherRes?.ok
+      ? ((await weatherRes.json()) as
+          | OpenMeteoSingleResponse[]
+          | OpenMeteoSingleResponse)
+      : null;
+    const list = raw ? (Array.isArray(raw) ? raw : [raw]) : null;
+    const hasWeather = Boolean(list && list.length === JAPAN_STATIONS.length);
+
+    return dates.map((tripDate, idx) => {
+      const month = tripDate.slice(5, 7);
+      const prefGuests: Record<string, number> = {};
+      for (const [pref, mMap] of Object.entries(
+        official.guestNightsByPrefectureMonth
+      )) {
+        if (mMap[month] !== undefined) prefGuests[pref] = mMap[month];
       }
 
-      return dates.map((tripDate, idx) => ({
+      return {
         date: tripDate,
-        source: 'forecast',
+        source: hasWeather ? 'forecast' : 'normals',
         referenceYear: firstDate.getUTCFullYear(),
+        guestNightsByPrefecture: prefGuests,
         stations: JAPAN_STATIONS.map((st, sIdx) => {
-          const daily = list[sIdx]?.daily;
+          const daily = list?.[sIdx]?.daily;
           const tIdx = daily?.time?.indexOf(tripDate) ?? idx;
           const safeIdx =
             tIdx >= 0 ? tIdx : Math.min(idx, (daily?.time?.length ?? 1) - 1);
@@ -585,14 +552,10 @@ export async function fetchJapanClimateSeries(
           const tempMax = daily?.temperature_2m_max?.[safeIdx] ?? tempMean;
           const precip = daily?.precipitation_sum?.[safeIdx] ?? 0;
           const snow = daily?.snowfall_sum?.[safeIdx] ?? 0;
-          const momiji = computeMomijiForDate(st, tripDate, tempMean, tempMin);
-          const sakura = computeSakuraForDate(st, tripDate, tempMean);
-          const tourism = computeTourismForDate(
+          const phen = buildPhenologyForStation(
             st,
             tripDate,
-            sakura.score,
-            momiji.score,
-            snow
+            official.phenologyByStationId
           );
 
           return {
@@ -606,22 +569,15 @@ export async function fetchJapanClimateSeries(
             tempMaxC: Math.round(tempMax * 10) / 10,
             precipitationMm: Math.round(precip * 10) / 10,
             snowfallCm: Math.round(snow * 10) / 10,
-            momijiScore: momiji.score,
-            momijiPhase: momiji.phase,
-            sakuraScore: sakura.score,
-            sakuraPhase: sakura.phase,
-            tourismScore: tourism.score,
-            tourismLevel: tourism.level,
+            guestNights: prefGuests[st.prefectureName] ?? 0,
+            ...phen,
           };
         }),
-      }));
-    } catch {
-      return buildSeasonalOnlySnapshots(dates);
-    }
+      };
+    });
   }
 
-  // Archive mode: query ONLY the trip's calendar window (+14d prior for snowpack) per year,
-  // walking backwards from the most recent completed year for up to 10 years within a safe time budget.
+  // Archive mode: query ONLY the trip window (+14d prior for snowpack) per year
   const endArchiveYear =
     lastDate.getTime() < todayUtc - 5 * 86_400_000
       ? lastDate.getUTCFullYear()
@@ -637,7 +593,7 @@ export async function fetchJapanClimateSeries(
           min: number;
           max: number;
           precip: number;
-          snow: number;
+          snowSamples: number[];
           count: number;
         }
       >()
@@ -647,7 +603,6 @@ export async function fetchJapanClimateSeries(
   const startedAt = Date.now();
 
   for (let offset = 0; offset < 10; offset++) {
-    // Stay well inside Vercel Serverless duration limit
     if (yearsFetched >= 3 && Date.now() - startedAt > 12_000) break;
 
     const targetEndYear = endArchiveYear - offset;
@@ -692,9 +647,13 @@ export async function fetchJapanClimateSeries(
         for (let i = 0; i < daily.time.length; i++) {
           const tMean = daily.temperature_2m_mean?.[i];
           if (tMean === null || tMean === undefined) continue;
+          const tMax = daily.temperature_2m_max?.[i] ?? tMean + 3;
           const freshSnow = daily.snowfall_sum?.[i] ?? 0;
-          const melt = tMean > 1.5 ? (tMean - 1.5) * 0.55 : 0;
-          snowpack = Math.max(0, snowpack * 0.96 + freshSnow - melt);
+
+          // Realistic daytime melt: warm days (>4°C max or >2.5°C mean) clear snow rapidly
+          const melt = Math.max(0, (tMax - 3) * 1.4, (tMean - 1) * 1.2);
+          snowpack = Math.max(0, snowpack * 0.94 + freshSnow - melt);
+          if (tMax >= 8 && freshSnow < 2) snowpack = 0;
 
           const mmdd = daily.time[i].slice(5);
           const cur = map.get(mmdd) ?? {
@@ -702,14 +661,14 @@ export async function fetchJapanClimateSeries(
             min: 0,
             max: 0,
             precip: 0,
-            snow: 0,
+            snowSamples: [],
             count: 0,
           };
           cur.mean += tMean;
           cur.min += daily.temperature_2m_min?.[i] ?? tMean;
-          cur.max += daily.temperature_2m_max?.[i] ?? tMean;
+          cur.max += tMax;
           cur.precip += daily.precipitation_sum?.[i] ?? 0;
-          cur.snow += snowpack;
+          cur.snowSamples.push(snowpack);
           cur.count += 1;
           map.set(mmdd, cur);
         }
@@ -719,12 +678,17 @@ export async function fetchJapanClimateSeries(
     }
   }
 
-  if (yearsFetched === 0) {
-    return buildSeasonalOnlySnapshots(dates);
-  }
+  const official = await officialPromise;
 
   return dates.map((tripDate) => {
     const mmdd = tripDate.slice(5) === '02-29' ? '02-28' : tripDate.slice(5);
+    const month = tripDate.slice(5, 7);
+    const prefGuests: Record<string, number> = {};
+    for (const [pref, mMap] of Object.entries(
+      official.guestNightsByPrefectureMonth
+    )) {
+      if (mMap[month] !== undefined) prefGuests[pref] = mMap[month];
+    }
 
     const stations: ClimateStationValue[] = JAPAN_STATIONS.map((st, sIdx) => {
       const agg = stationDayMaps[sIdx]?.get(mmdd);
@@ -733,15 +697,12 @@ export async function fetchJapanClimateSeries(
       const tempMin = agg ? agg.min / n : 0;
       const tempMax = agg ? agg.max / n : 0;
       const precip = agg ? agg.precip / n : 0;
-      const snow = agg ? agg.snow / n : 0;
-      const momiji = computeMomijiForDate(st, tripDate, tempMean, tempMin);
-      const sakura = computeSakuraForDate(st, tripDate, tempMean);
-      const tourism = computeTourismForDate(
+      // Use MEDIAN snowpack across the years so 1 freak storm doesn't fake permanent winter snow
+      const snow = agg ? median(agg.snowSamples) : 0;
+      const phen = buildPhenologyForStation(
         st,
         tripDate,
-        sakura.score,
-        momiji.score,
-        snow
+        official.phenologyByStationId
       );
 
       return {
@@ -755,19 +716,16 @@ export async function fetchJapanClimateSeries(
         tempMaxC: Math.round(tempMax * 10) / 10,
         precipitationMm: Math.round(precip * 10) / 10,
         snowfallCm: Math.round(snow * 10) / 10,
-        momijiScore: momiji.score,
-        momijiPhase: momiji.phase,
-        sakuraScore: sakura.score,
-        sakuraPhase: sakura.phase,
-        tourismScore: tourism.score,
-        tourismLevel: tourism.level,
+        guestNights: prefGuests[st.prefectureName] ?? 0,
+        ...phen,
       };
     });
 
     return {
       date: tripDate,
-      source: 'archive-10y',
+      source: yearsFetched > 0 ? 'archive-10y' : 'normals',
       referenceYear: endArchiveYear,
+      guestNightsByPrefecture: prefGuests,
       stations,
     };
   });
